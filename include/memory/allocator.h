@@ -153,21 +153,22 @@ private:
         throw std::system_error(errno, std::generic_category(), "mmap");
       base = static_cast<char *>(ptr);
       size = bytes;
-      if (node == -1)
-        return;
 
       const bool huge = madvise(base, size, MADV_HUGEPAGE) == 0;
       if (!huge)
         std::fprintf(stderr, "MADV_HUGEPAGE failed on node %d: %s\n", node,
                      std::strerror(errno));
 
-      unsigned long mask = 1UL << node;
-      if (mbind(base, size, MPOL_BIND, &mask, sizeof(mask) * CHAR_BIT,
-                MPOL_MF_MOVE) != 0)
-        throw std::system_error(errno, std::generic_category(),
-                                "mbind on node " + std::to_string(node));
+      // DRAM-only mappings inherit the caller's NUMA policy.
+      if (node != -1) {
+        unsigned long mask = 1UL << node;
+        if (mbind(base, size, MPOL_BIND, &mask, sizeof(mask) * CHAR_BIT,
+                  MPOL_MF_MOVE) != 0)
+          throw std::system_error(errno, std::generic_category(),
+                                  "mbind on node " + std::to_string(node));
+      }
 
-      // Bind before first touch. Collapse is best effort, even with THP off.
+      // Both modes prepare huge pages on a best-effort basis.
       const size_t stride = huge ? alignment::HUGE_PAGE_SIZE : 4096;
 #pragma omp parallel for schedule(static)
       for (size_t i = 0; i < bytes; i += stride)
