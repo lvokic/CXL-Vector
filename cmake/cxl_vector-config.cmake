@@ -1,0 +1,5 @@
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+find_dependency(OpenMP COMPONENTS CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/numa.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cxl_vector-targets.cmake")

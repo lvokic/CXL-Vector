@@ -1,0 +1,17 @@
+/build/
+/build_*/
+/build-*/
+/build_results/
+/run_results/
+/data/
+/nsg-indexes/
+/python/build/
+/install/
+/.vscode/
+/.codegraph/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+*.so
+*.cxl_hnsw
+*.cxl_nsg

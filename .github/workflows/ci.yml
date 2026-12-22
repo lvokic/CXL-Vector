@@ -1,0 +1,50 @@
+name: C++ checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cc: gcc, cxx: g++, build: Release, updates: 'ON' }
+          - { cc: gcc, cxx: g++, build: Debug }
+          - { cc: clang, cxx: clang++, build: Release }
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: ${{ matrix.updates == 'ON' }}
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnuma-dev libomp-dev ninja-build qemu-user
+      - name: Build library, tools and tests
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build }} \
+            -DCXL_VECTOR_BUILD_UPDATES=${{ matrix.updates || 'OFF' }} \
+            -DCXL_VECTOR_BUILD_TESTS=ON -DCXL_VECTOR_BUILD_BENCHMARKS=ON
+          cmake --build build -j2
+      - name: Run portable tests including both FP32 indexes in DRAM
+        run: ctest --test-dir build --output-on-failure -LE cxl --timeout 90
+      - name: Check runtime fallback on a CPU without AVX-512
+        if: matrix.build == 'Release'
+        run: |
+          qemu-x86_64 -cpu Nehalem build/test_simd sse2 scalar
+          qemu-x86_64 -cpu Nehalem build/cxl_distance_kernel_generalization_test
+          qemu-x86_64 -cpu Nehalem build/test_storage_and_kernels
+      - name: Check the optional HNSW builder without AVX-512
+        if: matrix.updates == 'ON'
+        run: qemu-x86_64 -cpu Nehalem build/updates/test_batch_ann_hnsw_adapter
+      - name: Test installed CMake targets
+        if: matrix.cc == 'gcc' && matrix.build == 'Release'
+        run: JOBS=2 scripts/release/package_smoke.sh
